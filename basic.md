@@ -1,6 +1,6 @@
 # 基础算法
 
-面向竞赛，随用随补。当前：二分（查找边界 / 二分答案 / 实数二分）。代码默认 `#include <bits/stdc++.h>` 加 `using namespace std;`。
+面向竞赛，随用随补。当前：二分（查找边界 / 二分答案 / 实数二分）、全排列枚举、快读、快速幂、欧拉筛。代码默认 `#include <bits/stdc++.h>` 加 `using namespace std;`。
 
 ## 二分查找
 
@@ -148,3 +148,197 @@ for (int it = 0; it < 100; it++) {
 
 - **`while (hi - lo > eps)` 会死循环**：eps 比当前量级的浮点间距还小时，`lo`、`hi` 一旦相邻，`(lo + hi) / 2` 只能舍入到二者之一，更新后区间不再缩小。
 - **精度要求高时转整数**：`check` 里只有加减乘时，把答案和所有量放大 10^k 倍，在整数上二分。
+
+## 枚举排列（next_permutation）
+
+`next_permutation(b, e)` 把区间原地改成字典序下一个排列，返回 true；已经是最后一个排列时返回 false，并把区间排回升序。单次 O(n)，枚举全部 n! 个排列总代价 O(n·n!)。`prev_permutation` 方向相反。
+
+```cpp
+// 升序枚举全部 n! 个排列；有重复元素时不会重复生成
+vector<int> a = {1, 2, 3};
+sort(a.begin(), a.end());                    // 必须从最小的排列开始，否则漏掉「更小」的那些
+do {
+    // 当前排列就是 a
+} while (next_permutation(a.begin(), a.end()));
+```
+
+```cpp
+// 手写版：和 std 行为一致，原理是从右往左找第一个能变大的位置
+bool nextPermutation(vector<int>& a) {
+    int n = a.size(), i = n - 2;
+    while (i >= 0 && a[i] >= a[i + 1]) i--;  // 后缀 a[i+1..] 是降序，不能再变大
+    if (i < 0) {                             // 整个数组降序，已经是最后一个排列
+        reverse(a.begin(), a.end());         // 和 std 一样还原成升序
+        return false;
+    }
+    int j = n - 1;
+    while (a[j] <= a[i]) j--;                // 后缀降序，第一个 > a[i] 的就是最小的可交换元素
+    swap(a[i], a[j]);
+    reverse(a.begin() + i + 1, a.end());     // 后缀改成升序，得到增量最小的下一个排列
+    return true;
+}
+```
+
+用法：
+
+- 例：`a = {1, 2, 3}` 依次得到 123、132、213、231、312、321，共 6 个；第 7 次调用返回 false。
+- 枚举下标而不是元素：`iota(p.begin(), p.end(), 0)` 后对 `p` 做全排列，用 `a[p[i]]` 取原数组，适合要在排列里带原始下标的题。
+- 只重排前缀：`next_permutation(a.begin(), a.begin() + k)` 只枚举前 k 个位置，后面的元素保持不动。
+- `string` 直接可用：`next_permutation(s.begin(), s.end())`，按字符的升序。
+- 降序枚举用 `prev_permutation`，初态要先 `sort(a.begin(), a.end(), greater<int>())`。
+- 去重是自动的：`{1, 1, 2}` 只生成 112、121、211 三个，不需要额外判重。
+
+坑：
+
+- **必须从升序开始**：不 `sort` 就直接枚举，第一次 `do` 处理的是给定顺序而不是最小排列，比它小的排列全部漏掉。
+- **用 `do while`，不要写 `while`**：第一组排列就是初始序列本身，写成 `while (next_permutation(...))` 会把它漏掉。
+- **n! 涨得极快**：10! = 3 628 800，11! ≈ 4×10⁷，12! ≈ 4.8×10⁸。全排列只适合 n ≤ 10 左右，n 更大要先想别的做法。
+- **返回 false 时数组已被改回升序**：循环结束后别再假设 `a` 还是最后一个排列。
+- **比较用的是 `operator<`**：自定义结构体要定义 `operator<` 或传比较器，且必须是严格弱序，否则行为未定义。
+- **生成的只是「不同的值序列」**：`{1, 1, 2}` 只有 3 个排列而不是 6 个。如果题目按「不同下标算不同方案」计数，这个枚举会漏，得用 `iota` 枚举下标。
+
+## 快读
+
+`cin` / `cout` 关掉同步后已经够快，数据量特别大（上百万个数）或卡常时再用 `fread` 快读：一次把 1 MB 读进缓冲区，之后从内存里逐字符取，比逐次调用 `getchar` 快。
+
+```cpp
+// 第一步永远是关同步，大多数题到这就够了
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    // ...
+}
+```
+
+```cpp
+// fread 快读快写：只支持整数，read 到 EOF 返回 false，write 记得最后 flush
+namespace fastio {
+    const int BUFSZ = 1 << 20;                 // 1 MB
+    char ibuf[BUFSZ], obuf[BUFSZ];
+    int ip1 = 0, ip2 = 0, op = 0;
+
+    inline char gc() {
+        if (ip1 == ip2) {
+            ip2 = (int)fread(ibuf, 1, BUFSZ, stdin);
+            ip1 = 0;
+            if (ip2 <= 0) return EOF;
+        }
+        return ibuf[ip1++];
+    }
+    template<class T>
+    bool read(T& x) {                          // 支持负数；非数字字符全部跳过
+        char c = gc();
+        while (c != EOF && c != '-' && (c < '0' || c > '9')) c = gc();
+        if (c == EOF) return false;
+        bool neg = false;
+        if (c == '-') { neg = true; c = gc(); }
+        x = 0;
+        while (c >= '0' && c <= '9') {
+            x = x * 10 + (c - '0');
+            c = gc();
+        }
+        if (neg) x = -x;
+        return true;
+    }
+    inline void flushout() { fwrite(obuf, 1, op, stdout); op = 0; }
+    template<class T>
+    void write(T x, char end = '\n') {
+        if (op > BUFSZ - 32) flushout();       // 快满了先刷，防止一个数写越界
+        if (x < 0) { obuf[op++] = '-'; x = -x; }
+        char tmp[24];
+        int tp = 0;
+        do { tmp[tp++] = char('0' + x % 10); x /= 10; } while (x);
+        while (tp) obuf[op++] = tmp[--tp];
+        obuf[op++] = end;
+    }
+}
+using namespace fastio;
+
+int main() {
+    long long x, s = 0;
+    while (read(x)) s += x;
+    write(s);
+    flushout();                                // 忘了这行最后一段输出会丢
+    return 0;
+}
+```
+
+用法：
+
+- 多测读入：`while (read(n)) { ... }`，返回 false 即 EOF。
+- `write` 的第二个参数是结尾字符，同一行多个数传 `' '`。
+
+坑：
+
+- **交互题不要用快读**：`fread` / 缓冲输出不会及时 flush，交互库会等你的输出，直接用关了同步的 `cin` 和 `endl`。
+- **快读和 `scanf` / `cin` 不能混用**：`fread` 绕过了 stdio 的输入缓冲，混着读会把输入搞乱。同一份代码只用一套读入。
+- `read` 遇到 EOF 返回 false，此时 `x` 的值没有意义，别拿来用。
+- `read` 里的循环会跳过一切非数字字符（包括负号之外的所有内容），所以「读一个字符再按字符分支」的题不适用，用 `gc()` 自己写。
+- 输出别忘了 `flushout()`；程序正常结束其实会 flush，但被 `exit` / 信号打断时缓冲区里的内容会丢。
+
+## 快速幂
+
+O(log n) 求 aⁿ mod p：把 b 拆成二进制，每一位决定要不要把当前的 a² 乘进答案。也用于矩阵快速幂（见 `algebra.md`）。
+
+```cpp
+// a^n mod p，O(log n)
+long long power(long long a, long long b, long long p) {
+    long long r = 1 % p;                       // p = 1 时答案是 0，不能写 r = 1
+    a %= p;
+    while (b > 0) {
+        if (b & 1) r = r * a % p;
+        a = a * a % p;
+        b >>= 1;
+    }
+    return r;
+}
+```
+
+用法：
+
+- 求逆元：p 是质数时 `power(a, p - 2, p)`（费马小定理）。
+- 大指数先降幂：b 给成 10¹⁰⁰ 之类的字符串时，按费马小定理先把指数对 p − 1 取模（p 质数），再代入。
+- 判定可以用它验证同余式，别用浮点的 `pow`。
+
+坑：
+
+- **乘法溢出**：中间量都小于 p 时，`r * a` 最大约 p²。p ≤ 3×10⁹ 时 long long 放得下；p 更大就要用 `(__int128)r * a % p`。
+- **`a %= p` 不能省**：a 可能本来就比 p 大，甚至接近 long long 上限，直接平方直接溢出。
+- `r = 1 % p` 处理 p = 1：任何数模 1 都是 0。
+- 指数 b 为 0 时结果应该是 1 % p；负指数没有意义，需要逆元时显式写成 `power(a, p - 2, p)`。
+
+## 欧拉筛（线性筛）
+
+O(n) 筛出 [2, V] 的所有质数：每个合数只被它的最小质因子筛掉一次，靠 `i % p == 0` 时 break 保证。普通埃氏筛是 O(n log log n)，绝大多数场合也够，但欧拉筛能在同一次循环里顺便求出最小质因子、欧拉函数等派生量。
+
+```cpp
+const int V = 1e7;
+vector<int> pr;                                // 升序存 [2, V] 的所有质数
+int spf[V + 1];                                // spf[x]：x 的最小质因子，x < 2 时为 0
+bool comp[V + 1];                              // comp[i] = true 表示 i 是合数
+
+void sieve() {
+    for (int i = 2; i <= V; i++) {
+        if (!comp[i]) pr.push_back(i), spf[i] = i;   // i 没被筛掉，是质数；质数的最小质因子是自己
+        for (int p : pr) {
+            if (p > V / i) break;              // p * i > V，后面更大，直接停
+            comp[p * i] = true;
+            spf[p * i] = p;                    // 此时 p 一定是 p * i 的最小质因子
+            if (i % p == 0) break;             // 再往后 p 不是最小质因子，必须 break
+        }
+    }
+}
+```
+
+用法：
+
+- 质数个数：`pr.size()`。π(10⁷) = 664579，π(10⁸) = 5761455，可以用来对拍验证。
+- 分解质因数：配合 `spf`，`while (x > 1) { int p = spf[x]; ...; while (x % p == 0) x /= p; }`，单次 O(log x)。
+- 欧拉函数 φ、约数个数、莫比乌斯函数都在这个框架上加递推，不单独写筛。
+
+坑：
+
+- **`if (i % p == 0) break;` 不能忘**：漏掉也能算对，但每个合数会被筛多次，退化成接近埃氏筛的复杂度。
+- **`break` 要在标记之后**：先把 `comp[p * i]` 标了再判断，顺序反了会漏筛 p 恰好整除 i 时的那个合数。
+- 边界用 `p > V / i` 判断乘法上界，别写 `p * i <= V`——虽然 int 范围内 V ≤ 10⁷ 不会溢出，V 开到 10⁹ 时 `p * i` 就爆 int 了。
+- `V` 按题目数据范围开，别照抄 10⁷：全局数组开太大直接爆内存（10⁸ 的 `bool` 数组就是 100 MB）。
