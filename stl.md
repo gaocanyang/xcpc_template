@@ -104,6 +104,7 @@ priority_queue<T, vector<T>, Cmp> pq_t;
 ```cpp
 set<int> s;
 s.insert(x);
+if (!s.insert(x).second) {} // 已存在，没插进去
 s.erase(x);
 auto it = s.lower_bound(x);
 *it, *prev(s.end()), *s.rbegin();
@@ -112,6 +113,8 @@ auto node = s.extract(x);
 ```
 
 - 常用三元组判断：`it = s.lower_bound(x)`，检查 `it != s.end() && *it == x`；前驱 `prev(it)`、后继 `next(it)`。
+- `insert` / `emplace` 返回 `pair<iterator, bool>`，`.second` 为 false 表示 key 已存在、没插进去。判重直接 `if (!s.insert(x).second)`，一次查找搞定，比先 `count` 再 `insert` 少走一遍红黑树（map 的 `insert` / `emplace` 同理）。
+- 只需判断"整体有没有重复"且不介意打乱顺序时，`sort` 后看 `adjacent_find(a, a + n) != a + n`：顺序数组对缓存友好，n 大时比 set 常数小不少。
 - 结构体进 set 需要比较器：
 
 ```cpp
