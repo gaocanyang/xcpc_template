@@ -336,9 +336,30 @@ void sieve() {
 - 分解质因数：配合 `spf`，`while (x > 1) { int p = spf[x]; ...; while (x % p == 0) x /= p; }`，单次 O(log x)。
 - 欧拉函数 φ、约数个数、莫比乌斯函数都在这个框架上加递推，不单独写筛。
 
+V 很大或只要质数表时用 bitset 版：每位 1 bit，内存是 `bool` 数组的 1/8。注意这版筛的是**开区间 [2, N)**，上面那版是闭区间 [2, V]。边界直接写 `p * i >= N` 即可，不用 `p > V / i` 那种防溢出写法：N 开到 10⁹ 位已是 125 MB，这个量级下乘积爆不了 int。
+
+```cpp
+const int N = 1e8;                             // 筛 [2, N)，按数据范围开
+bitset<N> np;                                  // np[x] = true 表示 x 不是质数；1 bit / 个数，10⁸ 约 12.5 MB，必须放全局
+vector<int> prime;                             // 升序存 [2, N) 的所有质数
+
+void sieve() {
+    np[1] = true;                              // 之后 np[x] 可直接当"不是质数"用
+    for (int i = 2; i < N; i++) {
+        if (!np[i]) prime.push_back(i);
+        for (int p : prime) {
+            if (p * i >= N) break;             // 合法下标只到 N - 1，必须 >=：写 > 会在 p * i == N 时写 np[N] 越界
+            np[p * i] = true;
+            if (i % p == 0) break;
+        }
+    }
+}
+```
+
 坑：
 
 - **`if (i % p == 0) break;` 不能忘**：漏掉也能算对，但每个合数会被筛多次，退化成接近埃氏筛的复杂度。
 - **`break` 要在标记之后**：先把 `comp[p * i]` 标了再判断，顺序反了会漏筛 p 恰好整除 i 时的那个合数。
 - 边界用 `p > V / i` 判断乘法上界，别写 `p * i <= V`——虽然 int 范围内 V ≤ 10⁷ 不会溢出，V 开到 10⁹ 时 `p * i` 就爆 int 了。
 - `V` 按题目数据范围开，别照抄 10⁷：全局数组开太大直接爆内存（10⁸ 的 `bool` 数组就是 100 MB）。
+- **bitset 版边界必须是 `p * i >= N`**：`bitset<N>` 合法下标只到 N - 1，写 `>`（或等价的 `p > N / i`）会在 `p * i == N` 时写 `np[N]`。N 是 64 的倍数时这是真越界，会写坏 bitset 后面的内存；其他 N 只是踩到末尾填充位，`-O2` 下还会被当死存储优化掉，所以"能过"但不可靠。排查要加 `-D_GLIBCXX_DEBUG`，`-D_GLIBCXX_ASSERTIONS` 不检查 bitset 的 `[]`。
