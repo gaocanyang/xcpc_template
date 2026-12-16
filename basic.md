@@ -1,6 +1,6 @@
 # 基础算法
 
-面向竞赛，随用随补。当前：二分（查找边界 / 二分答案 / 实数二分）、全排列枚举、快读、快速幂、欧拉筛。代码默认 `#include <bits/stdc++.h>` 加 `using namespace std;`。
+面向竞赛，随用随补。当前：二分（查找边界 / 二分答案 / 实数二分）、全排列枚举、快读、快速幂、欧拉筛、多元素最值。代码默认 `#include <bits/stdc++.h>` 加 `using namespace std;`。
 
 ## 二分查找
 
@@ -363,3 +363,48 @@ void sieve() {
 - 边界用 `p > V / i` 判断乘法上界，别写 `p * i <= V`——虽然 int 范围内 V ≤ 10⁷ 不会溢出，V 开到 10⁹ 时 `p * i` 就爆 int 了。
 - `V` 按题目数据范围开，别照抄 10⁷：全局数组开太大直接爆内存（10⁸ 的 `bool` 数组就是 100 MB）。
 - **bitset 版边界必须是 `p * i >= N`**：`bitset<N>` 合法下标只到 N - 1，写 `>`（或等价的 `p > N / i`）会在 `p * i == N` 时写 `np[N]`。N 是 64 的倍数时这是真越界，会写坏 bitset 后面的内存；其他 N 只是踩到末尾填充位，`-O2` 下还会被当死存储优化掉，所以"能过"但不可靠。排查要加 `-D_GLIBCXX_DEBUG`，`-D_GLIBCXX_ASSERTIONS` 不检查 bitset 的 `[]`。
+
+## 多元素最值（max / min）
+
+`max(a, b)` / `min(a, b)` 只有两个值的重载，第三个位置是比较器，所以 `max(a, b, c)` 编译不过。三个及以上用花括号版本 `max({a, b, c})`（C++11 起）：元素个数不限，内部就是对列表跑一遍 `max_element`，O(k)。`min`、`minmax`、`ranges::max` 的写法完全对称，下面以 `max` 为例。
+
+```cpp
+int a = 3, b = 9, c = 5;
+int mx = max({a, b, c});                       // 9：花括号里放任意个同类型的值
+int mn = min({a, b, c, 0, -1});                // -1
+int lo = max({a, b, c}, greater<int>());       // 3：第二个参数是比较器，反过来取就是最小值
+auto [mn2, mx2] = minmax({a, b, c});           // 3 9：一次拿到最小和最大，类型是 pair<int, int>
+
+// 结构体没写 operator< 时传比较器
+struct P { int v; };
+P p1{1}, p2{5}, p3{3};
+P best = max({p1, p2, p3}, [](const P& x, const P& y) { return x.v < y.v; });
+
+// 整个容器 / 数组用 max_element，返回迭代器
+vector<int> v{1, 2, 3};
+int mv = *max_element(v.begin(), v.end());     // 3
+int idx = max_element(v.begin(), v.end()) - v.begin();   // 2：最大值的下标
+```
+
+```cpp
+// C++20：ranges 版，容器直接传，不用写 begin / end
+int r1 = ranges::max({a, b, c});               // 9
+int r2 = ranges::max(v);                       // 3：按值返回，会拷贝一份
+P best2 = ranges::max({p1, p2, p3}, {}, &P::v);   // p2：{} 是默认比较器，&P::v 是投影，按成员 v 比较
+```
+
+用法：
+
+- 三方向转移，如编辑距离：`dp[i][j] = min({dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (s[i - 1] != t[j - 1])})`。
+- 比较器 `cmp(x, y)` 的含义是 `x < y`，和 `sort` 一样必须是严格弱序；`max({...}, greater<int>())` 得到的是最小值。
+- 最小最大都要：`auto [lo, hi] = minmax({a, b, c})`，返回 `pair<T, T>`。
+- 要下标：`max_element(v.begin(), v.end()) - v.begin()`，并列最大时返回第一个；`minmax_element` 返回的是第一个最小和**最后一个**最大。
+- 元素是大对象时用嵌套 `max(a, max(b, c))`：返回 `const T&`，不拷贝。
+
+坑：
+
+- **`max(a, b, c)` 编译不过**：双参数重载之外只有「两个值 + 比较器」这一种重载，第三个实参被当成比较器，g++ 报 `'__comp' cannot be used as a function`。要三个以上必须加花括号。
+- **花括号里的类型必须完全一致**：`max({x, y, 0})`（x、y 是 `long long`）、`max({a, b, v.size()})`（`int` 和 `size_t`）、`max({1, 2.5})`、`max({string("b"), "a"})` 都报 `no matching function for call to 'max(<brace-enclosed initializer list>)'`，不会自动提升类型，嵌套写法同理。先统一写清楚：`max({x, y, 0LL})`、`max({a, b, (int)v.size()})`、`max({string("b"), string("a")})`。
+- **花括号版按值返回，会拷贝**：每个元素先拷进临时列表，再拷贝一份返回，k 个元素共 k+1 次拷贝（实测 3 个元素拷 4 次）；`ranges::max(v)` 同样按值返回。`string`、`vector` 这类大对象放在循环里就慢了，改成嵌套 `max(a, max(b, c))` 或 `*max_element(...)`。不可拷贝的类型（`unique_ptr`）花括号版直接编译不过（`use of deleted function`），只能嵌套。
+- **空容器是 UB**：v 为空时 `*max_element(v.begin(), v.end())` 解引用 `end()`，实测直接 RE；`-D_GLIBCXX_ASSERTIONS` 查不出来，`-D_GLIBCXX_DEBUG` 才会报 `attempt to dereference a past-the-end iterator`。`ranges::max(v)` 遇到空容器，两个开关下都会 assert（`__first != __last`），不开开关同样是 UB。取之前先判空。
+- **C 风格字符串比的是地址**：`max({"b", "a"})` 能编译，返回的是地址更大的那个指针（实测返回 `"a"`），和内容无关，要比较内容先转 `string`。

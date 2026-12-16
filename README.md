@@ -6,7 +6,7 @@ XCPC 赛前模板与笔记（C++），面向竞赛，随用随补。一个专题
 
 | 文件 | 内容 |
 |---|---|
-| [basic.md](basic.md) | 二分查找、二分答案、实数二分、全排列枚举、快读、快速幂、欧拉筛 |
+| [basic.md](basic.md) | 二分查找、二分答案、实数二分、全排列枚举、快读、快速幂、欧拉筛、多元素最值（max / min） |
 | [graph.md](graph.md) | 并查集：基础 / 带权 / 可撤销 |
 | [string.md](string.md) | KMP、字典树 Trie（含 01-Trie）、Manacher、后缀自动机 SAM、AC 自动机 |
 | [geometry.md](geometry.md) | 点与向量、直线与线段、多边形、极角排序、静态凸包（Andrew） |
